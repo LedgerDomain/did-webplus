@@ -63,26 +63,47 @@ fn check_literal(uri: &str) {
         .strip_prefix("did:webplus:")
         .is_some_and(|id| id.contains(':'))
     {
+        // mutant: fuzz/src/uri.rs:68 `is_err()` -> `is_ok()`
+        // input: wrong-method
         assert!(DIDURIComponents::try_from(uri).is_err());
         return;
     }
-    let first = if let Some(expected) = literal_fields(uri) {
-        check_canonical_uri(uri, expected)
+    if let Some(expected) = literal_fields(uri) {
+        check_canonical_uri(uri, expected);
     } else if let Ok(parsed) = DIDURIComponents::try_from(uri) {
-        parsed
-    } else {
-        return;
-    };
-    // For every accepted literal, formatting must preserve all parsed components.
+        check_round_trip(&parsed);
+    }
+}
+
+// Formatting must preserve all parsed components, even if it normalizes numbers.
+fn check_round_trip(first: &DIDURIComponents<'_>) {
     let formatted = first.to_string();
+    // mutant: did-webplus/core/src/did_uri_components.rs:27 `did:webplus:` -> `did:web:`
+    // input: literal
     let second = DIDURIComponents::try_from(formatted.as_str()).expect("formatted DID must parse");
+    // mutant: did-webplus/core/src/did_uri_components.rs:27 `self.hostname` -> `"localhost"`
+    // input: literal
     assert_eq!(second.hostname, first.hostname);
+    // mutant: did-webplus/core/src/did_uri_components.rs:29 `, port` -> `, 443`
+    // input: literal
     assert_eq!(second.port_o, first.port_o);
+    // mutant: did-webplus/core/src/did_uri_components.rs:32 `, path` -> `, "user"`
+    // input: literal
     assert_eq!(second.path_o, first.path_o);
+    // mutant: did-webplus/core/src/did_uri_components.rs:34 `self.root_self_hash` -> `self.query_self_hash_o.unwrap_or(self.root_self_hash)`
+    // input: literal
     assert_eq!(second.root_self_hash, first.root_self_hash);
+    // mutant: did-webplus/core/src/did_uri_components.rs:40 `, query_self_hash` -> `, self.root_self_hash`
+    // input: literal
     assert_eq!(second.query_self_hash_o, first.query_self_hash_o);
+    // mutant: did-webplus/core/src/did_uri_components.rs:47 `, query_version_id` -> `, 0`
+    // input: literal
     assert_eq!(second.query_version_id_o, first.query_version_id_o);
+    // mutant: did-webplus/core/src/did_uri_components.rs:50 `, fragment` -> `, "key-1"`
+    // input: second-key
     assert_eq!(second.fragment_o, first.fragment_o);
+    // mutant: fuzz/src/uri.rs:107 `second.relative_resource_o` -> `second.fragment_o`
+    // input: second-key
     assert_eq!(second.relative_resource_o, first.relative_resource_o);
 }
 
@@ -121,7 +142,11 @@ fn check_generated_uri(data: &[u8]) {
     }
     did.push_str(&format!(":{root}"));
     url.push_str(&format!("/{root}/did-documents.jsonl"));
+    // mutant: did-webplus/core/src/did_str.rs:125 `if did_uri_components` -> `if !did_uri_components`
+    // input: https
     let base = DIDStr::new_ref(&did).expect("the generated DID must be valid");
+    // mutant: did-webplus/core/src/did_str.rs:115 `did-documents.jsonl` -> `did.json`
+    // input: local-port-path-query-fragment
     assert_eq!(base.resolution_url_for_did_documents_jsonl(None), url);
 
     let mut uri = did;
@@ -151,19 +176,39 @@ fn check_generated_uri(data: &[u8]) {
     );
 }
 
-fn check_canonical_uri<'a>(uri: &'a str, expected: Expected<'_>) -> DIDURIComponents<'a> {
+fn check_canonical_uri(uri: &str, expected: Expected<'_>) {
     let resource = expected.fragment.map(|key| format!("#{key}"));
+    // mutant: did-webplus/core/src/did_uri_components.rs:84 `"3A"` -> `"3a"`
+    // input: literal
     let parsed = DIDURIComponents::try_from(uri).expect("the DID URL must parse");
+    // mutant: did-webplus/core/src/did_uri_components.rs:161 `hostname,` -> `hostname: "localhost",`
+    // input: literal
     assert_eq!(parsed.hostname, expected.host);
+    // mutant: did-webplus/core/src/did_uri_components.rs:162 `port_o,` -> `port_o: None,`
+    // input: literal
     assert_eq!(parsed.port_o, expected.port);
+    // mutant: did-webplus/core/src/did_uri_components.rs:163 `path_o,` -> `path_o: None,`
+    // input: literal
     assert_eq!(parsed.path_o, expected.path);
+    // mutant: did-webplus/core/src/did_uri_components.rs:164 `root_self_hash,` -> `root_self_hash: query_self_hash_o.unwrap_or(root_self_hash),`
+    // input: literal
     assert_eq!(parsed.root_self_hash.as_str(), expected.root);
+    // mutant: did-webplus/core/src/did_uri_components.rs:165 `query_self_hash_o,` -> `query_self_hash_o: None,`
+    // input: hash-only
     assert_eq!(parsed.query_self_hash_o.map(|h| h.as_str()), expected.hash);
+    // mutant: did-webplus/core/src/did_uri_components.rs:166 `query_version_id_o,` -> `query_version_id_o: None,`
+    // input: version-zero
     assert_eq!(parsed.query_version_id_o, expected.version);
+    // mutant: did-webplus/core/src/did_uri_components.rs:168 `fragment_o,` -> `fragment_o: None,`
+    // input: second-key
     assert_eq!(parsed.fragment_o, expected.fragment);
+    // mutant: did-webplus/core/src/did_uri_components.rs:167 `relative_resource_o,` -> `relative_resource_o: fragment_o,`
+    // input: second-key
     assert_eq!(parsed.relative_resource_o, resource.as_deref());
+    check_round_trip(&parsed);
+    // mutant: did-webplus/core/src/did_uri_components.rs:47 `versionId={}` -> `versionId=0{}`
+    // input: literal
     assert_eq!(parsed.to_string(), uri);
-    parsed
 }
 
 #[cfg(test)]

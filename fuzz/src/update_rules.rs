@@ -15,6 +15,7 @@ const KEYS: [&str; 5] = [
 
 fn key(index: usize) -> UpdateKey {
     UpdateKey {
+        // not a property: the public fixture keys are constants outside the input.
         pub_key: KEYS[index].try_into().expect("valid fixture key"),
     }
 }
@@ -63,8 +64,12 @@ pub fn check_update_rules(data: &[u8]) {
     }
 
     // Compare both decisions. An evaluator that rejects every update must fail this check.
+    // mutant: did-webplus/core/src/update_rules.rs:286 `>=` -> `>`
+    // input: at-threshold
     assert_eq!(policy.verify_rules(&proofs).is_ok(), approved >= required);
     let disabled = RootLevelUpdateRules::from(UpdatesDisallowed {});
+    // mutant: did-webplus/core/src/update_rules.rs:439 `updates_disallowed.verify_rules(valid_proof_data_v)` -> `Ok(())`
+    // input: all-signers
     assert!(disabled.verify_rules(&proofs).is_err());
 }
 

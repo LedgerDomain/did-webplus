@@ -109,17 +109,23 @@ CI also builds the property library for `riscv64gc-unknown-linux-gnu`.
 This checks that the Rust code compiles for that target. It does not link
 or execute a RISC-V test binary.
 
-## Check that an assertion can fail
+## Check that each property can detect an error
 
-In a disposable checkout, make one change to a test expectation. Run
-`cargo test --locked -p did-webplus-fuzz --test seeds`. Confirm that the
-named input fails at the changed assertion. Restore the original line and
-repeat the test before making the next change.
+Run the mutation tests with Git, Python 3 and stable Rust.
 
-| Temporary change in the test | Input that detects the change |
-| --- | --- |
-| Use `approved > required` in the threshold comparison. | `update_rules/all-signers` |
-| Expect a policy that disallows updates to accept the proofs. | `update_rules/all-signers` |
-| Replace the expected file name with `wrong.jsonl`. | `did_uri/hash-only` |
-| Expect the parsed query version to be absent. | `did_uri/local-port-path-query-fragment` |
-| Expect the fragment to be absent after formatting. | `did_uri/literal` |
+```sh
+python3 fuzz/check_mutations.py
+```
+
+The script copies the tracked files from the working tree to a temporary
+directory. It runs all the saved inputs before and after the changes.
+Each `mutant:` comment identifies a file, a line and a replacement. The
+`input:` comment names the saved input that must detect the change.
+For example, replacing `>=` with `>` in the evaluator must cause the
+threshold check to fail on `at-threshold`.
+
+The script changes one line at a time and restores it after each test.
+It requires a panic at the recorded check. A build error or a panic at
+another line fails the test. Keep the records directly above each check
+and update their line numbers when the code moves. The fixture key check
+only validates constant test data.
