@@ -39,6 +39,13 @@ The full suite of unit and integration tests for the whole codebase can be run v
 
 Some of the log output will be error messages that are expected during the course of negative tests.
 
+To check update authorization and DID URL mapping without a running service, run
+
+    cargo test --locked -p did-webplus-fuzz
+
+The [core property checks](fuzz/README.md) describe the input limits, expected results,
+and how to replay a specific case.
+
 ## License
 
 [MIT](LICENSE)

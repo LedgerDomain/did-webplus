@@ -1,0 +1,105 @@
+# Core property checks
+
+Run the checks from the repository root with stable Rust.
+
+```sh
+cargo test --locked -p did-webplus-fuzz
+```
+
+The tests and both cargo-fuzz targets use the same functions. Each function
+takes a byte slice. Its result depends only on that input. The checks use
+public test data and need no clock, database, network access or private keys.
+
+## Trust boundaries
+
+Treat DID URLs from callers and document histories from registries as untrusted.
+A Full resolver must validate each document before it uses its update rules.
+For an update, the [core validator](../did-webplus/core/src/did_document.rs)
+checks the proofs and applies the **previous** document's policy.
+
+These checks cover URL handling and a subset of policy evaluation.
+They assume that the caller has verified the signers and selected the correct
+predecessor. They do not verify signatures, validate an entire history or
+detect forks. Passing the tests gives evidence for the cases run. A proof
+would have to establish the stated properties for every input in its domain.
+
+## Update authorization
+
+[`update_rules`](src/update_rules.rs) checks the [weighted threshold rule](https://ledgerdomain.github.io/did-webplus-spec/#update-rules)
+for two to four distinct keys. The test sums the weights of approved keys
+once per key in a 64-bit integer. The public evaluator must accept exactly
+when this sum reaches the threshold. A duplicate proof or a proof for an
+unrelated key must add no weight. A policy that disallows updates must
+reject the same proofs.
+
+| Bytes, starting at zero | Meaning |
+| --- | --- |
+| 0 | Bits 0 to 3 select signers. Bit 4 repeats the first selected signer, if any. Bit 5 adds an unrelated signer. |
+| 1 to 2 | Read a big-endian integer. The threshold is one plus its remainder after division by the total weight. |
+| 3 to 6 | Use one weight per byte. Supply at least two weights. Replace a missing or zero weight with one. |
+
+Missing header bytes are zero. Only the first four weight bytes are used. Each threshold is
+between one and the total weight. The unit test enumerates all signer sets
+and feasible thresholds for weights one and two, with all four combinations
+of extra proof flags. This gives 7,488 cases. The [saved inputs](seeds/update_rules)
+also exercise weights of 255 and a threshold of 1,020.
+
+## DID URLs
+
+[`did_uri`](src/uri.rs) has two input forms.
+
+- **Literal.** Inputs starting with `did:` go to the parser if they are valid
+  UTF-8 and at most 2,048 bytes long. Rejection is allowed. For an accepted
+  URL, formatting and parsing again must preserve all components. A separate
+  test requires the [known valid URL](seeds/did_uri/literal) to parse.
+- **Generated.** All other inputs select a valid identifier. The test constructs
+  the expected fields and [microledger address](https://ledgerdomain.github.io/did-webplus-spec/#did-to-url-mapping)
+  from the input before parsing. The parser must accept the identifier, return
+  each expected field and reproduce the canonical text. The URL builder must
+  return the expected address without a scheme override.
+
+| Bytes, starting at zero | Meaning for generated inputs |
+| --- | --- |
+| 0 | Bits 0 to 4 select localhost, the second root hash, a query hash, a version and a key fragment, respectively. |
+| 1 to 2 | Big-endian port. Zero omits the port. |
+| 3 to 6 | Big-endian version number. |
+| 7 to 10 | Each byte adds a decimal path segment. |
+
+Fill missing header bytes with zero. Use up to four path segments. The unit
+test covers all 32 flag combinations with and without a port and a path.
+These examples do not specify the complete hostname or path grammar.
+
+## Replay instrumented builds
+
+The optional `fuzzing` feature enables libFuzzer. On Linux with a C++ compiler,
+use the following commands to run the saved inputs once. The two targets
+use the workspace lock file.
+
+```sh
+rustup toolchain install nightly-2025-07-16 --profile minimal
+cargo install cargo-fuzz --version 0.13.2 --locked
+cargo +nightly-2025-07-16 fuzz run --dev --features fuzzing update_rules fuzz/seeds/update_rules/*
+cargo +nightly-2025-07-16 fuzz run --dev --features fuzzing did_uri fuzz/seeds/did_uri/*
+```
+
+Replace the final wildcard with a file name to replay one input. Keep the
+saved inputs separate from the generated corpus in `fuzz/corpus/`.
+
+CI also builds the property library for `riscv64gc-unknown-linux-gnu`.
+This checks that the Rust code compiles for that target. It does not link
+or execute a RISC-V test binary.
+
+## Check that an assertion can fail
+
+In a disposable checkout, make one change to a test expectation. Run
+`cargo test --locked -p did-webplus-fuzz --test seeds`. Confirm that the
+named input fails at the changed assertion. Restore the original line and
+repeat the test before making the next change.
+
+| Temporary change in the test | Input that detects the change |
+| --- | --- |
+| Use `approved > required` in the threshold comparison. | `update_rules/all-signers` |
+| Expect a policy that disallows updates to accept the proofs. | `update_rules/all-signers` |
+| Replace the expected file name with `wrong.jsonl`. | `did_uri/hash-only` |
+| Expect the parsed query version to be absent. | `did_uri/local-port-path-query-fragment` |
+| Expect the fragment to be absent after formatting. | `did_uri/literal` |
