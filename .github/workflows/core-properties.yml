@@ -1,0 +1,32 @@
+name: Core property checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  properties:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RUSTUP_TOOLCHAIN: "1.90.0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Rust and the RISC-V standard library
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt \
+            --target riscv64gc-unknown-linux-gnu --no-self-update
+      - name: Check formatting
+        run: cargo fmt --check -p did-webplus-fuzz
+      - name: Run the property checks and replay the saved inputs
+        run: cargo test --locked -p did-webplus-fuzz
+      - name: Check both fuzz targets
+        run: cargo check --locked -p did-webplus-fuzz --features fuzzing --bins
+      - name: Build the property library for RISC-V
+        run: cargo build --locked -p did-webplus-fuzz --lib --target riscv64gc-unknown-linux-gnu
