@@ -108,7 +108,16 @@ mod tests {
     fn all_uri_flags_with_and_without_a_port_and_path() {
         for flags in 0..32 {
             check_uri(&[flags]);
+            check_uri(&[flags, 0, 1]);
+            check_uri(&[flags, 0, 0, 0, 0, 0, 0, 1]);
             check_uri(&[flags, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0, 1, 10, 255]);
         }
+    }
+
+    #[test]
+    fn the_literal_seed_must_parse() {
+        let text = include_str!("../seeds/did_uri/literal");
+        let parsed = super::DIDURIComponents::try_from(text).expect("valid literal DID URL");
+        assert_eq!(parsed.to_string(), text);
     }
 }
