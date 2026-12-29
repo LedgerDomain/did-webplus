@@ -15,16 +15,65 @@ pub fn check_uri(data: &[u8]) {
     if data.len() <= 2048
         && let Ok(uri) = std::str::from_utf8(data)
     {
-        check_round_trip(uri);
+        check_literal(uri);
     }
 }
 
-// A literal URL may be rejected. If accepted, formatting may normalize numeric fields
-// but must preserve every component, including the selected document and key.
-fn check_round_trip(uri: &str) {
-    let Ok(first) = DIDURIComponents::try_from(uri) else {
+struct Expected<'a> {
+    host: &'a str,
+    port: Option<u16>,
+    path: Option<&'a str>,
+    root: &'a str,
+    hash: Option<&'a str>,
+    version: Option<u32>,
+    fragment: Option<&'a str>,
+}
+
+// Recognize a family of canonical URLs without calling the parser under test.
+// Vary the version and key independently of the fixed host, path and hashes.
+fn literal_fields(uri: &str) -> Option<Expected<'_>> {
+    let root = ROOTS[0];
+    let prefix =
+        format!("did:webplus:example.com%3A8443:user:key:{root}?selfHash={UPDATE}&versionId=");
+    let (number, fragment) = uri.strip_prefix(&prefix)?.split_once('#')?;
+    let version = number.parse::<u32>().ok()?;
+    if version == 0
+        || version.to_string() != number
+        || fragment.is_empty()
+        || !fragment
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    {
+        return None;
+    }
+    Some(Expected {
+        host: "example.com",
+        port: Some(8443),
+        path: Some("user:key"),
+        root,
+        hash: Some(UPDATE),
+        version: Some(version),
+        fragment: Some(fragment),
+    })
+}
+
+fn check_literal(uri: &str) {
+    // The method name and the separator before the root hash are mandatory.
+    if !uri
+        .strip_prefix("did:webplus:")
+        .is_some_and(|id| id.contains(':'))
+    {
+        assert!(DIDURIComponents::try_from(uri).is_err());
+        return;
+    }
+    let first = if let Some(expected) = literal_fields(uri) {
+        check_canonical_uri(uri, expected)
+    } else if let Ok(parsed) = DIDURIComponents::try_from(uri) {
+        parsed
+    } else {
         return;
     };
+    // For every accepted literal, formatting must preserve all parsed components.
     let formatted = first.to_string();
     let second = DIDURIComponents::try_from(formatted.as_str()).expect("formatted DID must parse");
     assert_eq!(second.hostname, first.hostname);
@@ -88,16 +137,33 @@ fn check_generated_uri(data: &[u8]) {
         uri.push_str(fragment);
     }
 
-    let parsed = DIDURIComponents::try_from(uri.as_str()).expect("the DID URL must parse");
-    assert_eq!(parsed.hostname, host);
-    assert_eq!(parsed.port_o, port);
-    assert_eq!(parsed.path_o, path.as_deref());
-    assert_eq!(parsed.root_self_hash.as_str(), root);
-    assert_eq!(parsed.query_self_hash_o.map(|h| h.as_str()), hash);
-    assert_eq!(parsed.query_version_id_o, version);
-    assert_eq!(parsed.fragment_o, fragment);
-    assert_eq!(parsed.relative_resource_o, fragment.map(|_| "#key-1"));
+    check_canonical_uri(
+        &uri,
+        Expected {
+            host,
+            port,
+            path: path.as_deref(),
+            root,
+            hash,
+            version,
+            fragment,
+        },
+    );
+}
+
+fn check_canonical_uri<'a>(uri: &'a str, expected: Expected<'_>) -> DIDURIComponents<'a> {
+    let resource = expected.fragment.map(|key| format!("#{key}"));
+    let parsed = DIDURIComponents::try_from(uri).expect("the DID URL must parse");
+    assert_eq!(parsed.hostname, expected.host);
+    assert_eq!(parsed.port_o, expected.port);
+    assert_eq!(parsed.path_o, expected.path);
+    assert_eq!(parsed.root_self_hash.as_str(), expected.root);
+    assert_eq!(parsed.query_self_hash_o.map(|h| h.as_str()), expected.hash);
+    assert_eq!(parsed.query_version_id_o, expected.version);
+    assert_eq!(parsed.fragment_o, expected.fragment);
+    assert_eq!(parsed.relative_resource_o, resource.as_deref());
     assert_eq!(parsed.to_string(), uri);
+    parsed
 }
 
 #[cfg(test)]
@@ -115,9 +181,18 @@ mod tests {
     }
 
     #[test]
-    fn the_literal_seed_must_parse() {
+    fn literal_versions_and_keys_have_independent_expectations() {
         let text = include_str!("../seeds/did_uri/literal");
-        let parsed = super::DIDURIComponents::try_from(text).expect("valid literal DID URL");
-        assert_eq!(parsed.to_string(), text);
+        assert!(super::literal_fields(text).is_some());
+        let (prefix, _) = text.split_once("versionId=").unwrap();
+        for (version, key) in [(1, "0"), (3, "key-1"), (u32::MAX, "key-2")] {
+            let uri = format!("{prefix}versionId={version}#{key}");
+            let expected = super::literal_fields(&uri).unwrap();
+            assert_eq!(expected.version, Some(version));
+            assert_eq!(expected.fragment, Some(key));
+            check_uri(uri.as_bytes());
+        }
+        check_uri(b"did:webplus:example.com");
+        check_uri(text.replace("did:webplus:", "did:web:").as_bytes());
     }
 }

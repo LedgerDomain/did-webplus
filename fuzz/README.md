@@ -49,9 +49,14 @@ also exercise weights of 255 and a threshold of 1,020.
 [`did_uri`](src/uri.rs) has two input forms.
 
 - **Literal.** Inputs starting with `did:` go to the parser if they are valid
-  UTF-8 and at most 2,048 bytes long. Rejection is allowed. For an accepted
-  URL, formatting and parsing again must preserve all components. A separate
-  test requires the [known valid URL](seeds/did_uri/literal) to parse.
+  UTF-8 and at most 2,048 bytes long. The parser must reject a different
+  method or a URL with no colon after `did:webplus:`. The method requires
+  a separator before the [root hash](https://ledgerdomain.github.io/did-webplus-spec/#method-specific-identifier).
+  It must accept the [sample URL](seeds/did_uri/literal) with any positive
+  32-bit version in decimal without leading zeros and any nonempty fragment
+  of ASCII letters, digits and hyphens. The test derives all expected fields
+  from that pattern. Other literals may be rejected. For every accepted URL,
+  formatting and parsing again must preserve all components.
 - **Generated.** All other inputs select a valid identifier. The test constructs
   the expected fields and [microledger address](https://ledgerdomain.github.io/did-webplus-spec/#did-to-url-mapping)
   from the input before parsing. The parser must accept the identifier, return
