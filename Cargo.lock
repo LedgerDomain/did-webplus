@@ -1596,6 +1596,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "did-webplus-fuzz"
+version = "0.0.0"
+dependencies = [
+ "did-webplus-core",
+]
+
+[[package]]
 name = "did-webplus-jws"
 version = "0.7.0"
 dependencies = [

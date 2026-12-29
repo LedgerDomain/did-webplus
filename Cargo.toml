@@ -39,6 +39,7 @@ members = [
     "did-webplus/wallet-storage-mock",
     "did-webplus/wallet-storage-sqlite",
     "did-webplus/wasm",
+    "fuzz",
     "storage-traits",
     "test-util",
     "verifier-resolver",
