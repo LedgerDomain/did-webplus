@@ -74,6 +74,21 @@ Fill missing header bytes with zero. Use up to four path segments. The unit
 test covers all 32 flag combinations with and without a port and a path.
 These examples do not specify the complete hostname or path grammar.
 
+## Required inputs
+
+The [replay tests](tests/seeds.rs) check the name and bytes of each required
+input. They also run any additional files in the two seed directories.
+
+| Property | Saved inputs |
+| --- | --- |
+| Reject insufficient weight and accept equal or greater weight | `no-signers`, `below-threshold`, `at-threshold`, `above-threshold` (three keys) |
+| Ignore extra proofs, separately and together | `duplicate-only`, `unrelated-only`, `duplicate-and-unrelated` |
+| Require all four keys at the maximum threshold | `all-signers`, `missing-signer` |
+| Reject updates when the policy disables them | All policy inputs |
+| Map a generated DID to its address and preserve each field | `https`, `hash-only`, `version-zero`, `max-port-and-version`, `local-port-path-query-fragment` |
+| Accept known literal URLs and preserve the document and key | `literal`, `second-key` |
+| Reject the wrong method and a missing root separator | `wrong-method`, `missing-root` |
+
 ## Replay instrumented builds
 
 The optional `fuzzing` feature enables libFuzzer. On Linux with a C++ compiler,
