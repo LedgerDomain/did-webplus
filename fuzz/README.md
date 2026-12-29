@@ -92,12 +92,14 @@ input. They also run any additional files in the two seed directories.
 ## Replay instrumented builds
 
 The optional `fuzzing` feature enables libFuzzer. On Linux with a C++ compiler,
-use the following commands to run the saved inputs once. The two targets
-use the workspace lock file.
+use the following commands to run the saved inputs once. A dependency of
+cargo-fuzz requires Rust 1.91 or later. The nightly compiler builds the
+two targets with the workspace lock file.
 
 ```sh
 rustup toolchain install nightly-2025-07-16 --profile minimal
-cargo install cargo-fuzz --version 0.13.2 --locked
+rustup toolchain install 1.91.1 --profile minimal
+cargo +1.91.1 install cargo-fuzz --version 0.13.2 --locked
 cargo +nightly-2025-07-16 fuzz run --dev --features fuzzing update_rules fuzz/seeds/update_rules/*
 cargo +nightly-2025-07-16 fuzz run --dev --features fuzzing did_uri fuzz/seeds/did_uri/*
 ```
@@ -105,7 +107,9 @@ cargo +nightly-2025-07-16 fuzz run --dev --features fuzzing did_uri fuzz/seeds/d
 Replace the final wildcard with a file name to replay one input. Keep the
 saved inputs separate from the generated corpus in `fuzz/corpus/`.
 
-CI also builds the property library for `riscv64gc-unknown-linux-gnu`.
+CI runs both instrumented targets on the saved inputs and checks that
+`Cargo.lock` stays unchanged. It also runs the mutation tests and builds
+the property library for `riscv64gc-unknown-linux-gnu`.
 This checks that the Rust code compiles for that target. It does not link
 or execute a RISC-V test binary.
 
