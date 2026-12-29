@@ -1,0 +1,31 @@
+[package]
+name = "did-webplus-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[features]
+fuzzing = ["dep:libfuzzer-sys"]
+
+[dependencies]
+did-webplus-core = { path = "../did-webplus/core" }
+libfuzzer-sys = { version = "0.4", optional = true }
+
+[[bin]]
+name = "update_rules"
+path = "fuzz_targets/update_rules.rs"
+required-features = ["fuzzing"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "did_uri"
+path = "fuzz_targets/did_uri.rs"
+required-features = ["fuzzing"]
+test = false
+doc = false
+bench = false

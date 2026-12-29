@@ -1,0 +1,57 @@
+name: Core property checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  properties:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RUSTUP_TOOLCHAIN: "1.90.0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Rust and the RISC-V standard library
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt \
+            --target riscv64gc-unknown-linux-gnu --no-self-update
+      - name: Check formatting
+        run: cargo fmt --check -p did-webplus-fuzz
+      - name: Run the property checks and replay the saved inputs
+        run: cargo test --locked -p did-webplus-fuzz
+      - name: Check both fuzz targets
+        run: cargo check --locked -p did-webplus-fuzz --features fuzzing --bins
+      - name: Build the property library for RISC-V
+        run: cargo build --locked -p did-webplus-fuzz --lib --target riscv64gc-unknown-linux-gnu
+      - name: Check that each saved mutation fails at the intended line
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target
+        run: python3 fuzz/check_mutations.py
+
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RUSTUP_TOOLCHAIN: nightly-2025-07-16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install the nightly compiler and cargo-fuzz
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+          rustup toolchain install 1.91.1 --profile minimal --no-self-update
+          cargo +1.91.1 install cargo-fuzz --version 0.13.2 --locked
+      - name: Run the saved inputs through the instrumented targets
+        run: |
+          cargo fuzz run --dev --features fuzzing update_rules fuzz/seeds/update_rules/*
+          cargo fuzz run --dev --features fuzzing did_uri fuzz/seeds/did_uri/*
+      - name: Check that the workspace lock file did not change
+        run: git diff --exit-code -- Cargo.lock
